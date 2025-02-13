@@ -1,5 +1,3 @@
----
-
 ## Classes and Interfaces
 
 ### `base_event`
@@ -13,20 +11,24 @@
 ```cpp
 namespace moon {
 
-class eventloop;
-class base_event {
-public:
-    virtual ~base_event(){}
-    virtual eventloop* getloop() const=0;
-    virtual void close()=0;
-    virtual void disable_cb()=0;
-    /** v1.0.1 **/
-    virtual void enable_listen()=0;
-    virtual void del_listen()=0;
-    virtual void update_ep()=0;
-};
+    class eventloop;
+    class base_event {
+    public:
+        base_event() = default;
+        virtual ~base_event() {}
+        virtual eventloop* getloop() const = 0;
+        virtual void close() = 0;
+        virtual void disable_cb() = 0;
+        virtual void enable_listen() = 0;
+        virtual void del_listen() = 0;
+        virtual void update_ep() = 0;
 
-}
+        // diable copy
+        base_event(const base_event&) = delete;
+        base_event& operator=(const base_event&) = delete;
+    };
+
+}  // namespace moon
 ```
 
 **Function Descriptions:**
@@ -245,7 +247,11 @@ public:
     void write_eventfd();
 
     void add_pending_del(base_event* ev); // Adds an event to the pending deletion queue
-
+	
+    // disable copy
+    eventloop(const eventloop&) = delete;
+    eventloop& operator=(const eventloop&) = delete;
+    
 private:
     void updateload(int n); // Updates the load
 
@@ -335,7 +341,11 @@ public:
     ~loopthread();
 
     eventloop* getloop(); // Gets the event loop object
-
+	
+    // disable copy
+    loopthread(const loopthread&) = delete;
+    loopthread& operator=(const loopthread&) = delete;
+    
 private:
     void _init_(); // Initializes the event loop
 
@@ -484,7 +494,10 @@ public:
     // Adds a task to the thread pool
     template<typename _Fn, typename... _Args>
     void add_task(_Fn&& fn, _Args&&... args);
-
+	
+    // disable copy
+    threadpool(const threadpool&) = delete;
+    threadpool& operator=(const threadpool&) = delete;
 private:
     void init();          // Initializes the thread pool
     void t_shutdown();    // Shuts down the thread pool
@@ -558,7 +571,12 @@ public:
     const char* peek() const;                  // Gets the data at the current read pointer
     void reset();                              // Resets the buffer
     ssize_t readiov(int fd, int& errnum);      // Reads data from a file descriptor into the buffer
-
+	void swap(buffer& other);				   // swap buffer
+    
+    // disable copy
+    buffer(const buffer&) = delete;
+    buffer& operator=(buffer&& other) = delete;
+    
 private:
     void able_wirte(size_t len);               // Ensures there is enough writable space
 
@@ -1082,7 +1100,11 @@ public:
     void init_sock(int port);    // Initializes the listening socket
     void setcb(const Callback& accept_cb); // Sets the callback function
     void handle_accept();        // Handles new connections
-
+	
+    // diable copy
+    acceptor(const acceptor&) = delete;
+    acceptor& operator=(const acceptor&) = delete;
+    
 private:
     int lfd_;           // Listening socket
     eventloop* loop_;   // Event loop
@@ -1166,7 +1188,11 @@ public:
     signalevent* add_sev(int signo, const SCallback& cb);
     signalevent* add_sev(const std::vector<int>& signals, const SCallback& cb);
     timerevent* add_timeev(int timeout_ms, bool periodic, const Callback& cb);
-
+	
+    // diable copy
+    server(const server&) = delete;
+    server& operator=(const server&) = delete;
+    
     /** v1.0.0 **/
     /* void add_ev(event *ev);
     void del_ev(event *ev);
@@ -1386,7 +1412,11 @@ namespace moon {
         void swap_to_vector(std::vector<T>& vec_);
         std::list<T> swap_to_list();
         std::vector<T> swap_to_vector();
-
+		
+        // diable copy
+        ringbuff(const ringbuff&) = delete;
+    	ringbuff& operator=(const ringbuff&) = delete;
+        
     private:
         bool is_powtwo(size_t n) const;
         size_t next_powtwo(size_t n) const;
@@ -1522,7 +1552,8 @@ namespace moon {
 
         template <typename _Fn, typename... _Args>
         bool add_task_move(_Fn&& fn, _Args&&... args);
-
+		
+        // disable copy
         lfthreadpool(const lfthreadpool&) = delete;
         lfthreadpool& operator=(const lfthreadpool&) = delete;
 
@@ -1574,372 +1605,4 @@ namespace moon {
 
 ---
 
-## Usage Examples
-
-The following examples demonstrate how to use the MoonNet network library to build TCP and UDP servers, as well as how to use timer and signal handling functionalities.
-
-### TCP Server Example
-
-**Description:**
-
-Creates a simple TCP server that listens on a specified port, accepts client connections, and echoes back received data.
-
-**Code Example:**
-
-```cpp
-#include "server.h"
-#include "bfevent.h"
-#include <iostream>
-
-// Read event callback function
-void on_read(moon::bfevent* bev) {
-    std::string data = bev->receive();
-    if (!data.empty()) {
-        std::cout << "Received: " << data << std::endl;
-        // Echo the data back
-        bev->sendout(data);
-    }
-}
-
-// Write event callback function
-void on_write(){
-    // Handle write events if necessary
-}
-
-// Other event callback function (e.g., error)
-void on_event() {
-    std::cout << "An error occurred on the connection." << std::endl;
-}
-
-int main() {
-    // Create a server listening on port 8080
-    moon::server tcp_server(8080);
-
-    // Set the buffered event callback functions
-    tcp_server.set_tcpcb(on_read, on_write, on_event);
-
-    // Initialize the thread pool (optional)
-    tcp_server.init_pool();
-
-    // Start the server
-    tcp_server.start();
-
-    return 0;
-}
-```
-
-**Explanation:**
-
-1. **Create Server Instance:**
-
-   ```cpp
-   moon::server tcp_server(8080);
-   ```
-
-   Creates a `server` object that listens on TCP port `8080`.
-
-2. **Set Callback Functions:**
-
-   ```cpp
-   tcp_server.set_tcpcb(on_read, on_write, on_event);
-   ```
-
-   Sets the buffered event's read, write, and error callback functions.
-
-3. **Initialize Thread Pool:**
-
-   ```cpp
-   tcp_server.init_pool();
-   ```
-
-   Initializes the thread pool to improve the server's concurrency handling capabilities.
-
-4. **Start Server:**
-
-   ```cpp
-   tcp_server.start();
-   ```
-
-   Starts the server, begins the event loop, and listens for and handles connections.
-
----
-
-### UDP Server Example
-
-**Description:**
-
-Creates a simple UDP server that listens on a specified port, receives data packets, and replies to clients.
-
-**Code Example:**
-
-```cpp
-#include "server.h"
-#include "udpevent.h"
-#include <iostream>
-
-// UDP receive callback function
-void on_udp_receive(const sockaddr_in& addr, moon::udpevent* uev) {
-    std::string data = uev->receive();
-    if (!data.empty()) {
-        std::cout << "UDP Received from " << inet_ntoa(addr.sin_addr)
-                  << ":" << ntohs(addr.sin_port) << " - " << data << std::endl;
-
-        // Send a reply
-        std::string reply = "Echo: " + data;
-        uev->send_to(reply, addr);
-    }
-}
-
-int main() {
-    // Create a server without specifying a TCP port
-    moon::server udp_server(-1);
-
-    // Add a UDP event listening on port 5005
-    udp_server.add_udpev(5005, on_udp_receive, nullptr);
-
-    // Start the server
-    udp_server.start();
-
-    return 0;
-}
-```
-
-**Explanation:**
-
-1. **Create Server Instance:**
-
-   ```cpp
-   moon::server udp_server(-1);
-   ```
-
-   Creates a `server` object without enabling TCP service.
-
-2. **Add UDP Event:**
-
-   ```cpp
-   udp_server.add_udpev(5005, on_udp_receive, nullptr);
-   ```
-
-   Adds a UDP event that listens on port `5005` and sets the receive callback function.
-
-3. **Start Server:**
-
-   ```cpp
-   udp_server.start();
-   ```
-
-   Starts the server, begins the event loop, and listens for and handles UDP packets.
-
----
-
-### Timer Example
-
-**Description:**
-
-Uses a timer to periodically execute a task, such as printing a message every second.
-
-**Code Example:**
-
-```cpp
-#include "server.h"
-#include "timerevent.h"
-#include <iostream>
-
-// Timer callback function
-void on_timer() {
-    std::cout << "Timer triggered!" << std::endl;
-}
-
-int main() {
-    // Create a server without specifying a TCP port
-    moon::server timer_server(-1);
-
-    // Add a periodic timer that triggers every 1000 milliseconds
-    timer_server.add_timeev(1000, true, on_timer);
-
-    // Start the server
-    timer_server.start();
-
-    return 0;
-}
-```
-
-**Explanation:**
-
-1. **Create Server Instance:**
-
-   ```cpp
-   moon::server timer_server(-1);
-   ```
-
-   Creates a `server` object without enabling TCP service.
-
-2. **Add Timer Event:**
-
-   ```cpp
-   timer_server.add_timeev(1000, true, on_timer);
-   ```
-
-   Adds a timer event with a timeout of `1000` milliseconds (1 second). The `true` parameter indicates that the timer is periodic.
-
-3. **Start Server:**
-
-   ```cpp
-   timer_server.start();
-   ```
-
-   Starts the server, begins the event loop, and the timer starts working.
-
----
-
-### Signal Handling Example
-
-**Description:**
-
-Uses the signal event handling class to listen for and respond to specific UNIX signals, such as `SIGINT` (Ctrl+C).
-
-**Code Example:**
-
-```cpp
-#include "server.h"
-#include "signalevent.h"
-#include <iostream>
-#include <vector>
-#include <csignal>
-
-// Signal handling callback function
-void on_signal(int signo) {
-    std::cout << "Received signal: " << signo << std::endl;
-    // Perform cleanup operations or graceful exit here
-}
-
-int main() {
-    // Create a server without specifying a TCP port
-    moon::server signal_server(-1);
-
-    // Add signal events to listen for SIGINT and SIGTERM
-    std::vector<int> signals = {SIGINT, SIGTERM};
-    signal_server.add_sev(signals, on_signal);
-
-    // Start the server
-    signal_server.start();
-
-    return 0;
-}
-```
-
-**Explanation:**
-
-1. **Create Server Instance:**
-
-   ```cpp
-   moon::server signal_server(-1);
-   ```
-
-   Creates a `server` object without enabling TCP service.
-
-2. **Add Signal Event:**
-
-   ```cpp
-   std::vector<int> signals = {SIGINT, SIGTERM};
-   signal_server.add_sev(signals, on_signal);
-   ```
-
-   Adds a signal event to listen for `SIGINT` and `SIGTERM` signals and sets the callback function.
-
-3. **Start Server:**
-
-   ```cpp
-   signal_server.start();
-   ```
-
-   Starts the server, begins the event loop, and the signal handling starts working.
-
----
-
-### `ringbuff` Usage Example
-
-**Code Example**:
-
-```cpp
-#include <moonnet/moonnet.h> // You can only reference the general header file
-//#include <moonnet/ringbuff.h>
-#include <iostream>
-#include <string>
-#include <vector>
-
-int main() {
-    moon::ringbuff<std::string> buffer(32); // Initialize a ring buffer with capacity adjusted to the nearest power of two
-
-    // Push elements into the ring buffer using push and push_move
-    buffer.push("Hello");
-    buffer.push_move(std::string("World"));
-
-    // Pop elements from the ring buffer
-    std::string data;
-    if (buffer.pop(data)) {
-        std::cout << "Popped: " << data << std::endl;
-    }
-
-    // Check buffer size and capacity
-    std::cout << "Current buffer size: " << buffer.size() << std::endl;
-    std::cout << "Buffer capacity: " << buffer.capacity() << std::endl;
-
-    // Check if the buffer is empty or full
-    std::cout << "Is the buffer empty? " << (buffer.empty() ? "Yes" : "No") << std::endl;
-    std::cout << "Is the buffer full? " << (buffer.full() ? "Yes" : "No") << std::endl;
-
-    // Use swap_to_vector to export the buffer's contents
-    std::vector<std::string> vec;
-    buffer.swap_to_vector(vec);
-
-    // Display exported data
-    for (auto &str : vec) {
-        std::cout << "Exported: " << str << std::endl;
-    }
-
-    return 0;
-}
-```
-
-------
-
-### `lfthreadpool` Usage Example
-
-**Code Example**:
-
-```cpp
-#include <moonnet/moonnet.h> // You can only reference the general header file
-//#include <moonnet/lfthreadpool.h>
-#include <iostream>
-#include <functional>
-
-void printTask(int num) {
-    std::cout << "Task " << num << " completed." << std::endl;
-}
-
-int main() {
-    // If tnum is -1, it means that the system will automatically set the size of the thread pool
-//    moon::lfthreadpool pool(4, 1024, moon::PoolMode::Dynamic); // Initialize the thread pool in dynamic mode
-    // Use system settings for pool size and static mode
-    moon::lfthreadpool pool(-1, 32);
-
-    // Add tasks to the pool using add_task and add_task_move
-    for (int i = 0; i < 10; i++) {
-        pool.add_task(printTask, i);
-        pool.add_task_move([=] { printTask(i + 10); });
-    }
-
-    // Allow some time for tasks to execute
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-
-    // Shutdown the pool
-    pool.t_shutdown();
-
-    return 0;
-}
-```
-
----
-
-##
+## 
