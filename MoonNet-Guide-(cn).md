@@ -11,20 +11,24 @@
 ```cpp
 namespace moon {
 
-class eventloop;
-class base_event {
-public:
-    virtual ~base_event(){}
-    virtual eventloop* getloop() const=0;
-    virtual void close()=0;
-    virtual void disable_cb()=0;
-    /** v1.0.1 **/
-    virtual void enable_listen()=0;
-    virtual void del_listen()=0;
-    virtual void update_ep()=0;
-};
+    class eventloop;
+    class base_event {
+    public:
+        base_event() = default;
+        virtual ~base_event() {}
+        virtual eventloop* getloop() const = 0;
+        virtual void close() = 0;
+        virtual void disable_cb() = 0;
+        virtual void enable_listen() = 0;
+        virtual void del_listen() = 0;
+        virtual void update_ep() = 0;
 
-}
+        // diable copy
+        base_event(const base_event&) = delete;
+        base_event& operator=(const base_event&) = delete;
+    };
+
+}  // namespace moon
 ```
 
 **函数说明 (Function Description):**
@@ -243,6 +247,10 @@ public:
     void write_eventfd();
 
     void add_pending_del(base_event* ev); // 添加待删除的事件
+	
+    // disable copy
+    eventloop(const eventloop&) = delete;
+    eventloop& operator=(const eventloop&) = delete;
 
 private:
     void updateload(int n); // 更新负载
@@ -333,6 +341,10 @@ public:
     ~loopthread();
 
     eventloop* getloop(); // 获取事件循环对象
+	
+    // disable copy
+    loopthread(const loopthread&) = delete;
+    loopthread& operator=(const loopthread&) = delete;
 
 private:
     void _init_(); // 初始化事件循环
@@ -482,6 +494,10 @@ public:
     // 添加任务到线程池
     template<typename _Fn, typename... _Args>
     void add_task(_Fn&& fn, _Args&&... args);
+	
+    // disable copy
+    threadpool(const threadpool&) = delete;
+    threadpool& operator=(const threadpool&) = delete;
 
 private:
     void init();          // 初始化线程池
@@ -556,6 +572,11 @@ public:
     const char* peek() const;                  // 获取当前读指针位置的数据
     void reset();                              // 重置缓冲区
     ssize_t readiov(int fd, int& errnum);      // 从文件描述符读取数据到缓冲区
+    void swap(buffer& other);				   // 交换缓冲区6
+    
+    // disable copy
+    buffer(const buffer&) = delete;
+    buffer& operator=(buffer&& other) = delete;
 
 private:
     void able_wirte(size_t len);               // 确保有足够的可写空间
@@ -1094,6 +1115,10 @@ public:
     void init_sock(int port);    // 初始化监听套接字
     void setcb(const Callback& accept_cb); // 设置回调函数
     void handle_accept();        // 处理新连接
+	
+    // diable copy
+    acceptor(const acceptor&) = delete;
+    acceptor& operator=(const acceptor&) = delete;
 
 private:
     int lfd_;           // 监听套接字
@@ -1178,6 +1203,10 @@ public:
     signalevent* add_sev(int signo, const SCallback& cb);
     signalevent* add_sev(const std::vector<int>& signals, const SCallback& cb);
     timerevent* add_timeev(int timeout_ms, bool periodic, const Callback& cb);
+	
+    // diable copy
+    server(const server&) = delete;
+    server& operator=(const server&) = delete;
 
     /** v1.0.0 **/
     /* void add_ev(event *ev);
@@ -1415,6 +1444,10 @@ namespace moon {
         void swap_to_vector(std::vector<T>& vec_);
         std::list<T> swap_to_list();
         std::vector<T> swap_to_vector();
+		
+        // diable copy
+        ringbuff(const ringbuff&) = delete;
+    	ringbuff& operator=(const ringbuff&) = delete;
 
     private:
         bool is_powtwo(size_t n) const;
@@ -1550,7 +1583,8 @@ namespace moon {
 
         template <typename _Fn, typename... _Args>
         bool add_task_move(_Fn&& fn, _Args&&... args);
-
+		
+        // disable copy
         lfthreadpool(const lfthreadpool&) = delete;
         lfthreadpool& operator=(const lfthreadpool&) = delete;
 
@@ -1599,563 +1633,6 @@ namespace moon {
 - **`void del_thread_dispath()`**: 在不再需要时从池中移除线程，并将其任务重新分配给剩余线程。
 - **`void add_thread()`**: 为处理增加的负载向池中添加新线程。
 - **`int getload()`**: 计算所有线程的总负载作为其容量的百分比。
-
----
-
-## 使用示例 (Usage Examples)
-
-以下示例展示了如何使用 MoonNet 网络库构建 TCP 和 UDP 服务器，以及如何使用定时器和信号处理功能。
-
-### TCP 服务器示例 (TCP Server Example)
-
-**描述 (Description):**
-
-创建一个简单的 TCP 服务器，监听指定端口，接收客户端连接，并回显接收到的数据。
-
-**代码示例 (Code Example):**
-
-```cpp
-#include "server.h"
-#include "bfevent.h"
-#include <iostream>
-
-// 读事件回调函数
-void on_read(moon::bfevent* bev) {
-    std::string data = bev->receive();
-    if (!data.empty()) {
-        std::cout << "Received: " << data << std::endl;
-        // 回显数据
-        bev->sendout(data);
-    }
-}
-
-// 写事件回调函数
-void on_write(){
-    ...
-}
-
-// 其他事件回调函数（如错误）
-void on_event() {
-    std::cout << "An error occurred on the connection." << std::endl;
-}
-
-int main() {
-    // 创建服务器，监听端口 8080
-    moon::server tcp_server(8080);
-
-    // 设置缓冲事件的回调函数
-    tcp_server.set_tcpcb(on_read, on_write, on_event);
-
-    // 初始化线程池（可选）
-    tcp_server.init_pool();
-
-    // 启动服务器
-    tcp_server.start();
-
-    return 0;
-}
-```
-
-**说明 (Explanation):**
-
-1. **创建服务器实例 (Create Server Instance):**
-
-   ```cpp
-   moon::server tcp_server(8080);
-   ```
-
-   创建一个 `server` 对象，监听 TCP 端口 `8080`。
-
-2. **设置回调函数 (Set Callback Functions):**
-
-   ```cpp
-   tcp_server.set_tcpcb(on_read, nullptr, on_event);
-   ```
-
-   设置缓冲事件的读和错误事件的回调函数。
-
-3. **初始化线程池 (Initialize Thread Pool):**
-
-   ```cpp
-   tcp_server.init_pool();
-   ```
-
-   初始化线程池，以提高服务器的并发处理能力。
-
-4. **启动服务器 (Start Server):**
-
-   ```cpp
-   tcp_server.start();
-   ```
-
-   启动服务器，开始事件循环，监听和处理连接。
-
----
-
-### UDP 服务器示例 (UDP Server Example)
-
-**描述 (Description):**
-
-创建一个简单的 UDP 服务器，监听指定端口，接收数据包并回复客户端。
-
-**代码示例 (Code Example):**
-
-```cpp
-#include "server.h"
-#include "udpevent.h"
-#include <iostream>
-
-// UDP 接收回调函数
-void on_udp_receive(const sockaddr_in& addr, moon::udpevent* uev) {
-    std::string data = uev->receive();
-    if (!data.empty()) {
-        std::cout << "UDP Received from " << inet_ntoa(addr.sin_addr)
-                  << ":" << ntohs(addr.sin_port) << " - " << data << std::endl;
-
-        // 发送回复
-        std::string reply = "Echo: " + data;
-        uev->send_to(reply, addr);
-    }
-}
-
-int main() {
-    // 创建服务器，不指定 TCP 端口
-    moon::server udp_server(-1);
-
-    // 添加 UDP 事件，监听端口 5005
-    udp_server.add_udpev(5005, on_udp_receive, nullptr);
-
-    // 启动服务器
-    udp_server.start();
-
-    return 0;
-}
-```
-
-**说明 (Explanation):**
-
-1. **创建服务器实例 (Create Server Instance):**
-
-   ```cpp
-   moon::server udp_server(-1);
-   ```
-
-   创建一个 `server` 对象，不启用 TCP 服务。
-
-2. **添加 UDP 事件 (Add UDP Event):**
-
-   ```cpp
-   udp_server.add_udpev(5005, on_udp_receive, nullptr);
-   ```
-
-   添加一个 UDP 事件，监听端口 `5005`，并设置接收回调函数。
-
-3. **启动服务器 (Start Server):**
-
-   ```cpp
-   udp_server.start();
-   ```
-
-   启动服务器，开始事件循环，监听和处理 UDP 数据包。
-
----
-
-### 定时器示例 (Timer Example)
-
-**描述 (Description):**
-
-使用定时器定期执行任务，如每隔一秒打印一条消息。
-
-**代码示例 (Code Example):**
-
-```cpp
-#include "server.h"
-#include "timerevent.h"
-#include <iostream>
-
-// 定时器回调函数
-void on_timer() {
-    std::cout << "Timer triggered!" << std::endl;
-}
-
-int main() {
-    // 创建服务器，不指定 TCP 端口
-    moon::server timer_server(-1);
-
-    // 添加一个周期性定时器，每 1000 毫秒触发一次
-    timer_server.add_timeev(1000, true, on_timer);
-
-    // 启动服务器
-    timer_server.start();
-
-    return 0;
-}
-```
-
-**说明 (Explanation):**
-
-1. **创建服务器实例 (Create Server Instance):**
-
-   ```cpp
-   moon::server timer_server(-1);
-   ```
-
-   创建一个 `server` 对象，不启用 TCP 服务。
-
-2. **添加定时器事件 (Add Timer Event):**
-
-   ```cpp
-   timer_server.add_timeev(1000, true, on_timer);
-   ```
-
-   添加一个定时器事件，设置超时时间为 `1000` 毫秒（1 秒），`true` 表示周期性触发。
-
-3. **启动服务器 (Start Server):**
-
-   ```cpp
-   timer_server.start();
-   ```
-
-   启动服务器，开始事件循环，定时器开始工作。
-
----
-
-### 信号处理示例 (Signal Handling Example)
-
-**描述 (Description):**
-
-使用信号事件处理类，监听并响应特定的 UNIX 信号，如 `SIGINT`（Ctrl+C）。
-
-**代码示例 (Code Example):**
-
-```cpp
-#include "server.h"
-#include "signalevent.h"
-#include <iostream>
-#include <vector>
-#include <csignal>
-
-// 信号处理回调函数
-void on_signal(int signo) {
-    std::cout << "Received signal: " << signo << std::endl;
-    // 可以在此执行清理操作或优雅退出
-}
-
-int main() {
-    // 创建服务器，不指定 TCP 端口
-    moon::server signal_server(-1);
-
-    // 添加信号事件，监听 SIGINT 和 SIGTERM
-    std::vector<int> signals = {SIGINT, SIGTERM};
-    signal_server.add_sev(signals, on_signal);
-
-    // 启动服务器
-    signal_server.start();
-
-    return 0;
-}
-```
-
-**说明 (Explanation):**
-
-1. **创建服务器实例 (Create Server Instance):**
-
-   ```cpp
-   moon::server signal_server(-1);
-   ```
-
-   创建一个 `server` 对象，不启用 TCP 服务。
-
-2. **添加信号事件 (Add Signal Event):**
-
-   ```cpp
-   std::vector<int> signals = {SIGINT, SIGTERM};
-   signal_server.add_sev(signals, on_signal);
-   ```
-
-   添加一个信号事件，监听 `SIGINT` 和 `SIGTERM` 信号，设置回调函数。
-
-3. **启动服务器 (Start Server):**
-
-   ```cpp
-   signal_server.start();
-   ```
-
-   启动服务器，开始事件循环，信号处理开始工作。
-
----
-
-### `ringbuff` 使用示例(RingBuff Usage Example)
-
-**代码示例(Code Example)**：
-
-```cpp
-#include <moonnet/moonnet.h> //可以只引用总头文件/You can only reference the header file
-//#include <moonnet/ringbuff.h>
-#include <iostream>
-#include <string>
-#include <vector>
-
-int main() {
-    moon::ringbuff<std::string> buffer(32); // 初始化一个环形缓冲区，容量调整为最近的二次幂
-
-    // 向环形缓冲区中推送元素，使用 push 和 push_move
-    buffer.push("你好");
-    buffer.push_move(std::string("世界"));
-
-    // 从环形缓冲区中弹出元素
-    std::string data;
-    if (buffer.pop(data)) {
-        std::cout << "弹出: " << data << std::endl;
-    }
-
-    // 检查缓冲区大小和容量
-    std::cout << "当前缓冲区大小: " << buffer.size() << std::endl;
-    std::cout << "缓冲区容量: " << buffer.capacity() << std::endl;
-
-    // 检查缓冲区是否为空或已满
-    std::cout << "缓冲区是否为空? " << (buffer.empty() ? "是" : "否") << std::endl;
-    std::cout << "缓冲区是否已满? " << (buffer.full() ? "是" : "否") << std::endl;
-
-    // 使用 swap_to_vector 导出缓冲区内容
-    std::vector<std::string> vec;
-    buffer.swap_to_vector(vec);
-
-    // 显示导出的数据
-    for (auto &str : vec) {
-        std::cout << "导出: " << str << std::endl;
-    }
-
-    return 0;
-}
-```
-
----
-
-### `lfthreadpool` 使用示例(LFThreadpool Usage Example)
-
-**代码示例(Code Example)**：
-
-```cpp
-#include <moonnet/moonnet.h> //可以只引用总头文件/You can only reference the header file
-//#include <moonnet/lfthreadpool.h>
-#include <iostream>
-#include <functional>
-
-void printTask(int num) {
-    std::cout << "任务 " << num << " 执行完毕。" << std::endl;
-}
-
-int main() {
-    // tnum为-1则表示采用系统自动设置线程池大小
-//    moon::lfthreadpool pool(4, 1024, moon::PoolMode::Dynamic); // 使用动态模式初始化线程池
-    // 采用系统设置线程池大小，以及使用静态模式
-    moon::lfthreadpool pool(-1,32);
-
-    // 向池中添加任务，使用 add_task 和 add_task_move
-    for (int i = 0; i < 10; i++) {
-        pool.add_task(printTask, i);
-        pool.add_task_move([=] { printTask(i + 10); });
-    }
-
-    // 留出一些时间让任务执行
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-
-    // 关闭线程池
-    pool.t_shutdown();
-
-    return 0;
-}
-```
-
-
-
----
-
-## 错误处理 (Error Handling)
-
-MoonNet 使用标准的 POSIX 错误处理机制。当发生错误时，库将调用 `perr_exit` 函数打印错误消息并终止程序。用户可以根据需要自定义错误处理逻辑，例如修改回调函数以处理特定的错误情况。
-
-**示例 (Example):**
-
-在 `wrap.cpp` 中的 `perr_exit` 函数：
-
-```cpp
-void perr_exit(const char *s) {
-    perror(s);
-    exit(1);
-}
-```
-
-**自定义错误处理 (Custom Error Handling):**
-
-如果希望在发生错误时不直接退出程序，可以修改 `perr_exit` 函数或在回调函数中添加错误处理逻辑。
-
-**示例 (Example):**
-
-在回调函数中处理错误而不是退出：
-
-```cpp
-void on_event() {
-    std::cerr << "An error occurred on the connection." << std::endl;
-    // 执行清理操作或尝试恢复
-}
-```
-
----
-
-## 常见问题 (FAQs)
-
-### 1. 如何同时启用 TCP 和 UDP 服务？
-
-**回答 (Answer):**
-
-创建一个 `server` 实例，启用 TCP 服务并添加 UDP 事件。
-
-**示例 (Example):**
-
-```cpp
-#include "server.h"
-#include "bfevent.h"
-#include "udpevent.h"
-#include <iostream>
-
-// TCP 读回调函数
-void on_tcp_read(moon::bfevent* bev) {
-    std::string data = bev->receive();
-    if (!data.empty()) {
-        std::cout << "TCP Received: " << data << std::endl;
-        // 回显数据
-        bev->sendout(data);
-    }
-}
-
-// UDP 接收回调函数
-void on_udp_receive(const sockaddr_in& addr, moon::udpevent* uev) {
-    std::string data = uev->receive();
-    if (!data.empty()) {
-        std::cout << "UDP Received from " << inet_ntoa(addr.sin_addr)
-                  << ":" << ntohs(addr.sin_port) << " - " << data << std::endl;
-
-        // 发送回复
-        std::string reply = "Echo: " + data;
-        uev->send_to(reply, addr);
-    }
-}
-
-int main() {
-    // 创建服务器，监听 TCP 端口 8080
-    moon::server network_server(8080);
-
-    // 设置 TCP 读事件的回调函数
-    network_server.set_tcpcb(on_tcp_read, nullptr, nullptr);
-
-    // 添加 UDP 事件，监听端口 9090
-    network_server.add_udpev(9090, on_udp_receive, nullptr);
-
-    // 初始化线程池
-    network_server.init_pool();
-
-    // 启动服务器
-    network_server.start();
-
-    return 0;
-}
-```
-
----
-
-### 2. 如何优雅地关闭服务器？
-
-**回答 (Answer):**
-
-调用 `stop()` 方法来中断事件循环，并确保所有资源被正确释放。
-
-**示例 (Example):**
-
-```cpp
-#include "server.h"
-#include "signalevent.h"
-#include <iostream>
-#include <csignal>
-
-moon::server* global_server = nullptr;
-
-// 信号处理回调
-void on_signal(int signo) {
-    std::cout << "Received signal: " << signo << ", stopping server..." << std::endl;
-    if (global_server) {
-        global_server->stop();
-    }
-}
-
-int main() {
-    // 创建服务器，监听 TCP 端口 8080
-    moon::server network_server(8080);
-    global_server = &network_server;
-
-    // 设置 TCP 回调函数（省略）
-
-    // 添加信号处理，监听 SIGINT
-    network_server.add_sev(SIGINT, on_signal);
-
-    // 初始化线程池
-    network_server.init_pool();
-
-    // 启动服务器
-    network_server.start();
-
-    std::cout << "Server stopped gracefully." << std::endl;
-    return 0;
-}
-```
-
----
-
-### 3. 如何处理多线程中的数据竞争问题？
-
-**回答 (Answer):**
-
-MoonNet 内部通过线程池和事件循环的设计，尽量避免了数据竞争问题。各个事件循环运行在独立的线程中，用户在回调函数中处理数据时，应确保对共享资源的访问是线程安全的，可以使用互斥锁（`std::mutex`）等同步机制。
-
-**示例 (Example):**
-
-```cpp
-#include "server.h"
-#include "bfevent.h"
-#include <iostream>
-#include <mutex>
-
-// 共享资源
-std::mutex data_mutex;
-int shared_data = 0;
-
-// TCP 读回调函数
-void on_tcp_read(moon::bfevent* bev) {
-    std::string data = bev->receive();
-    if (!data.empty()) {
-        std::lock_guard<std::mutex> lock(data_mutex);
-        shared_data += data.size();
-        std::cout << "Shared Data Size: " << shared_data << std::endl;
-    }
-}
-
-int main() {
-    // 创建服务器，监听 TCP 端口 8080
-    moon::server network_server(8080);
-
-    // 设置缓冲事件的回调函数
-    network_server.set_tcpcb(on_tcp_read, nullptr, nullptr);
-
-    // 初始化线程池
-    network_server.init_pool();
-
-    // 启动服务器
-    network_server.start();
-
-    return 0;
-}
-```
 
 ---
 
